@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+@theme {
+  /* Swiss Editorial Financial Ledger Palette */
+  --color-paper: #F5F3EE;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #FAF9F6;
+  --color-ink: #141413;
+  --color-stone: #66635B;
+  --color-rule: #D8D4CC;
+  --color-rule-strong: #B8B3A9;
+
+  /* Semantic Accents */
+  --color-emerald: #1B6B4F;
+  --color-vermilion: #D94E3B;
+  --color-amber: #B87D14;
+
+  /* Typography */
+  --font-serif: "Instrument Serif", Georgia, Cambria, "Times New Roman", serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+  }
+
+  ::selection {
+    background-color: var(--color-ink);
+    color: var(--color-paper);
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
