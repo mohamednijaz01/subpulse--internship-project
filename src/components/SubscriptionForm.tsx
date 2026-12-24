@@ -1,6 +1,7 @@
 import { AlertCircle, CheckCircle2, Plus } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { ApiError } from '../lib/api'
 import {
   BILLING_CYCLES,
   SUBSCRIPTION_CATEGORIES,
@@ -19,7 +20,7 @@ export interface SubscriptionFormValues {
   category: SubscriptionCategory
   nextRenewalDate: string
   status: SubscriptionStatus
-  notes: string
+  description: string
 }
 
 interface FormErrors {
@@ -28,10 +29,11 @@ interface FormErrors {
   nextRenewalDate?: string
   category?: string
   billingCycle?: string
+  description?: string
 }
 
 export interface SubscriptionFormProps {
-  onSubmit: (input: NewSubscriptionInput) => Subscription
+  onSubmit: (input: NewSubscriptionInput) => Promise<Subscription>
   onValuesChange?: (values: SubscriptionFormValues) => void
   initialValues?: Partial<SubscriptionFormValues>
 }
@@ -43,7 +45,7 @@ const DEFAULT_VALUES: SubscriptionFormValues = {
   category: 'AI Tools',
   nextRenewalDate: daysFromToday(14),
   status: 'active',
-  notes: '',
+  description: '',
 }
 
 function validateForm(values: SubscriptionFormValues): FormErrors {
@@ -79,6 +81,10 @@ function validateForm(values: SubscriptionFormValues): FormErrors {
     errors.billingCycle = 'Choose monthly or yearly billing.'
   }
 
+  if (values.description.trim().length > 200) {
+    errors.description = 'Description must be at most 200 characters.'
+  }
+
   return errors
 }
 
@@ -92,6 +98,8 @@ export function SubscriptionForm({
     ...initialValues,
   })
   const [errors, setErrors] = useState<FormErrors>({})
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const [submittedEntry, setSubmittedEntry] = useState<Subscription | null>(null)
 
   function updateField<K extends keyof SubscriptionFormValues>(
@@ -103,38 +111,60 @@ export function SubscriptionForm({
     onValuesChange?.(next)
 
     if (submittedEntry) setSubmittedEntry(null)
+    if (submitError) setSubmitError(null)
     if (field in errors && errors[field as keyof FormErrors]) {
       setErrors((prev) => ({ ...prev, [field]: undefined }))
     }
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const validationErrors = validateForm(values)
     setErrors(validationErrors)
+    setSubmitError(null)
 
     if (Object.keys(validationErrors).length > 0) {
       return
     }
 
-    const created = onSubmit({
-      name: values.name.trim(),
-      cost: Math.round(Number(values.cost) * 100) / 100,
-      billingCycle: values.billingCycle,
-      category: values.category,
-      nextRenewalDate: values.nextRenewalDate,
-      status: values.status,
-      notes: values.notes.trim() || undefined,
-    })
+    setIsSubmitting(true)
+    try {
+      const created = await onSubmit({
+        name: values.name.trim(),
+        cost: Math.round(Number(values.cost) * 100) / 100,
+        billingCycle: values.billingCycle,
+        category: values.category,
+        nextRenewalDate: values.nextRenewalDate,
+        status: values.status,
+        description: values.description.trim() || undefined,
+      })
 
-    setSubmittedEntry(created)
-    const resetValues = { ...DEFAULT_VALUES }
-    setValues(resetValues)
-    onValuesChange?.(resetValues)
+      setSubmittedEntry(created)
+      const resetValues = { ...DEFAULT_VALUES }
+      setValues(resetValues)
+      onValuesChange?.(resetValues)
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.errors.length > 0) {
+          const fieldErrors: FormErrors = {}
+          for (const item of err.errors) {
+            if (item.field in DEFAULT_VALUES) {
+              fieldErrors[item.field as keyof FormErrors] = item.message
+            }
+          }
+          setErrors((prev) => ({ ...prev, ...fieldErrors }))
+        }
+        setSubmitError(err.message)
+      } else {
+        setSubmitError('Unable to save this subscription. Please try again.')
+      }
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   const inputBase =
-    'w-full rounded-sm border bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-stone/60 transition-colors focus:outline-none'
+    'w-full rounded-sm border bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-stone/60 transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-60'
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-6">
@@ -160,7 +190,7 @@ export function SubscriptionForm({
                   {formatINR(submittedEntry.cost)}/
                   {submittedEntry.billingCycle === 'monthly' ? 'mo' : 'yr'}
                 </span>
-                ) has been added to your active state.
+                ) has been saved to your account.
               </p>
             </div>
           </div>
@@ -171,6 +201,17 @@ export function SubscriptionForm({
           >
             View Ledger →
           </Link>
+        </div>
+      )}
+
+      {/* API Error Banner */}
+      {submitError && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-sm border border-vermilion/40 bg-vermilion/8 px-4 py-3 text-xs text-vermilion"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
+          <span>{submitError}</span>
         </div>
       )}
 
@@ -186,6 +227,7 @@ export function SubscriptionForm({
         <input
           id="sub-name"
           type="text"
+          disabled={isSubmitting}
           value={values.name}
           onChange={(e) => updateField('name', e.target.value)}
           placeholder="e.g., Figma Professional, Linear, AWS Lightsail"
@@ -231,6 +273,7 @@ export function SubscriptionForm({
               inputMode="decimal"
               min="1"
               step="any"
+              disabled={isSubmitting}
               value={values.cost}
               onChange={(e) => updateField('cost', e.target.value)}
               placeholder="1999"
@@ -271,10 +314,11 @@ export function SubscriptionForm({
                   key={cycle}
                   type="button"
                   role="radio"
+                  disabled={isSubmitting}
                   aria-checked={selected}
                   onClick={() => updateField('billingCycle', cycle)}
                   className={[
-                    'rounded-sm py-2 font-mono text-xs tracking-[0.06em] uppercase transition-colors',
+                    'rounded-sm py-2 font-mono text-xs tracking-[0.06em] uppercase transition-colors disabled:cursor-not-allowed disabled:opacity-60',
                     selected
                       ? 'bg-ink text-paper'
                       : 'text-stone hover:text-ink',
@@ -303,6 +347,7 @@ export function SubscriptionForm({
           </label>
           <select
             id="sub-category"
+            disabled={isSubmitting}
             value={values.category}
             onChange={(e) =>
               updateField('category', e.target.value as SubscriptionCategory)
@@ -331,6 +376,7 @@ export function SubscriptionForm({
           <input
             id="sub-renewal-date"
             type="date"
+            disabled={isSubmitting}
             value={values.nextRenewalDate}
             onChange={(e) => updateField('nextRenewalDate', e.target.value)}
             aria-invalid={Boolean(errors.nextRenewalDate)}
@@ -369,9 +415,10 @@ export function SubscriptionForm({
               <button
                 key={statusOption}
                 type="button"
+                disabled={isSubmitting}
                 onClick={() => updateField('status', statusOption)}
                 className={[
-                  'inline-flex items-center gap-2 rounded-sm border px-3.5 py-2 font-mono text-xs tracking-[0.06em] uppercase transition-colors',
+                  'inline-flex items-center gap-2 rounded-sm border px-3.5 py-2 font-mono text-xs tracking-[0.06em] uppercase transition-colors disabled:cursor-not-allowed disabled:opacity-60',
                   selected
                     ? isPausedOption
                       ? 'border-amber bg-amber/8 text-amber'
@@ -392,24 +439,35 @@ export function SubscriptionForm({
         </div>
       </div>
 
-      {/* Notes */}
+      {/* Description */}
       <div>
         <label
-          htmlFor="sub-notes"
+          htmlFor="sub-description"
           className="mb-1.5 flex items-center justify-between font-mono text-[11px] tracking-[0.12em] text-stone uppercase"
         >
-          <span>Ledger Memo (Optional)</span>
+          <span>Description / Memo (Optional)</span>
           <span className="text-[10px]">07</span>
         </label>
         <input
-          id="sub-notes"
+          id="sub-description"
           type="text"
-          maxLength={120}
-          value={values.notes}
-          onChange={(e) => updateField('notes', e.target.value)}
+          maxLength={200}
+          disabled={isSubmitting}
+          value={values.description}
+          onChange={(e) => updateField('description', e.target.value)}
           placeholder="Client project, card ending in 4012, or seat note"
-          className={`${inputBase} border-rule focus:border-ink`}
+          className={`${inputBase} ${
+            errors.description
+              ? 'border-vermilion focus:border-vermilion'
+              : 'border-rule focus:border-ink'
+          }`}
         />
+        {errors.description && (
+          <p className="mt-1.5 flex items-center gap-1.5 text-xs text-vermilion">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+            <span>{errors.description}</span>
+          </p>
+        )}
       </div>
 
       {/* Submit */}
@@ -419,10 +477,11 @@ export function SubscriptionForm({
         </p>
         <button
           type="submit"
-          className="inline-flex items-center gap-2 rounded-sm bg-ink px-5 py-2.5 text-sm font-medium text-paper transition-colors hover:bg-emerald"
+          disabled={isSubmitting}
+          className="inline-flex items-center gap-2 rounded-sm bg-ink px-5 py-2.5 text-sm font-medium text-paper transition-colors hover:bg-emerald disabled:cursor-not-allowed disabled:opacity-60"
         >
           <Plus className="h-4 w-4" strokeWidth={1.5} />
-          <span>Record Entry</span>
+          <span>{isSubmitting ? 'Saving Entry…' : 'Record Entry'}</span>
         </button>
       </div>
     </form>

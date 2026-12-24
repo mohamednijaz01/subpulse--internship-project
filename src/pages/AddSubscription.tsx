@@ -22,7 +22,7 @@ const INITIAL_PREVIEW: SubscriptionFormValues = {
   category: 'AI Tools',
   nextRenewalDate: daysFromToday(14),
   status: 'active',
-  notes: '',
+  description: '',
 }
 
 export function AddSubscription() {
@@ -41,8 +41,8 @@ export function AddSubscription() {
     category: previewValues.category,
     nextRenewalDate: previewValues.nextRenewalDate,
     status: previewValues.status,
-    notes:
-      previewValues.notes.trim() ||
+    description:
+      previewValues.description.trim() ||
       'Live preview updates as you complete the ledger entry.',
   }
 
@@ -66,7 +66,7 @@ export function AddSubscription() {
         </h1>
         <p className="mt-2 max-w-xl text-sm text-stone">
           Add recurring SaaS, domain, cloud, or student tool costs in INR. New
-          entries immediately update your ledger burn rate across routes.
+          entries are validated by the API and saved to your account ledger.
         </p>
       </div>
 
@@ -82,7 +82,7 @@ export function AddSubscription() {
               Entry Specification
             </span>
             <span className="font-mono text-[10px] tracking-[0.1em] text-stone uppercase">
-              INR · Client Validation
+              INR · Zod Validated
             </span>
           </div>
 

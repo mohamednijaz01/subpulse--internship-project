@@ -18,6 +18,7 @@ export interface SubscriptionCardProps {
   onDelete?: (id: string) => void
   layout?: 'grid' | 'compact'
   preview?: boolean
+  isBusy?: boolean
 }
 
 const CATEGORY_INDEX: Record<SubscriptionCategory, string> = {
@@ -63,9 +64,18 @@ export function SubscriptionCard({
   onDelete,
   layout = 'grid',
   preview = false,
+  isBusy = false,
 }: SubscriptionCardProps) {
-  const { id, name, cost, billingCycle, category, nextRenewalDate, status, notes } =
-    subscription
+  const {
+    id,
+    name,
+    cost,
+    billingCycle,
+    category,
+    nextRenewalDate,
+    status,
+    description,
+  } = subscription
   const statusMeta = STATUS_META[status]
   const dueSoon = isDueSoon(subscription, 7)
   const daysLeft = getDaysUntilRenewal(nextRenewalDate)
@@ -76,9 +86,11 @@ export function SubscriptionCard({
   if (layout === 'compact') {
     return (
       <article
+        aria-busy={isBusy}
         className={[
           'grid grid-cols-1 items-center gap-3 border-b border-rule px-4 py-3.5 transition-colors sm:grid-cols-12 sm:px-5',
           isPaused ? 'bg-surface-subtle' : 'bg-surface hover:bg-surface-subtle',
+          isBusy ? 'opacity-65' : '',
         ].join(' ')}
       >
         <div className="min-w-0 sm:col-span-4">
@@ -140,9 +152,10 @@ export function SubscriptionCard({
             <>
               <button
                 type="button"
+                disabled={isBusy}
                 onClick={() => onTogglePause?.(id)}
                 title={isPaused ? 'Resume subscription' : 'Pause subscription'}
-                className="inline-flex h-8 items-center gap-1 rounded-sm border border-rule bg-surface px-2.5 font-mono text-[10px] tracking-[0.08em] text-ink uppercase transition-colors hover:border-ink"
+                className="inline-flex h-8 items-center gap-1 rounded-sm border border-rule bg-surface px-2.5 font-mono text-[10px] tracking-[0.08em] text-ink uppercase transition-colors hover:border-ink disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isPaused ? (
                   <Play className="h-3 w-3" strokeWidth={1.5} />
@@ -153,10 +166,11 @@ export function SubscriptionCard({
               </button>
               <button
                 type="button"
+                disabled={isBusy}
                 onClick={() => onDelete?.(id)}
                 aria-label={`Delete ${name}`}
                 title={`Delete ${name}`}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-rule bg-surface text-stone transition-colors hover:border-vermilion hover:text-vermilion"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-rule bg-surface text-stone transition-colors hover:border-vermilion hover:text-vermilion disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
               </button>
@@ -169,10 +183,14 @@ export function SubscriptionCard({
 
   return (
     <article
+      aria-busy={isBusy}
       className={[
         'group flex h-full flex-col justify-between rounded-sm border transition-colors',
-        dueSoon ? 'border-rule hover:border-vermilion/70' : 'border-rule hover:border-rule-strong',
+        dueSoon
+          ? 'border-rule hover:border-vermilion/70'
+          : 'border-rule hover:border-rule-strong',
         isPaused ? 'bg-surface-subtle' : 'bg-surface',
+        isBusy ? 'opacity-65' : '',
       ].join(' ')}
     >
       {/* Top urgency hairline when due within 7 days */}
@@ -198,7 +216,7 @@ export function SubscriptionCard({
           </span>
         </div>
 
-        {/* Name & Notes */}
+        {/* Name & Description */}
         <div className="mt-5">
           <h3
             className={`text-[17px] font-medium tracking-[-0.015em] ${
@@ -208,7 +226,7 @@ export function SubscriptionCard({
             {name || 'Untitled Entry'}
           </h3>
           <p className="mt-1 line-clamp-2 min-h-[2rem] text-xs leading-relaxed text-stone">
-            {notes || 'No ledger memo attached.'}
+            {description || 'No ledger memo attached.'}
           </p>
         </div>
 
@@ -264,8 +282,9 @@ export function SubscriptionCard({
           <div className="mt-3 flex items-center justify-between border-t border-rule/70 pt-3">
             <button
               type="button"
+              disabled={isBusy}
               onClick={() => onTogglePause?.(id)}
-              className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.08em] text-ink uppercase transition-colors hover:text-amber"
+              className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.08em] text-ink uppercase transition-colors hover:text-amber disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isPaused ? (
                 <>
@@ -282,9 +301,10 @@ export function SubscriptionCard({
 
             <button
               type="button"
+              disabled={isBusy}
               onClick={() => onDelete?.(id)}
               aria-label={`Delete ${name}`}
-              className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.08em] text-stone uppercase transition-colors hover:text-vermilion"
+              className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.08em] text-stone uppercase transition-colors hover:text-vermilion disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
               <span>Delete</span>

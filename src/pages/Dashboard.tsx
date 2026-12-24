@@ -1,4 +1,12 @@
-import { LayoutGrid, List, Plus, Search, X } from 'lucide-react'
+import {
+  AlertCircle,
+  LayoutGrid,
+  List,
+  Plus,
+  RefreshCw,
+  Search,
+  X,
+} from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { StatCard } from '../components/StatCard'
@@ -23,12 +31,27 @@ const CATEGORY_TABS: readonly CategoryFilter[] = [
 ]
 
 export function Dashboard() {
-  const { subscriptions, togglePauseSubscription, deleteSubscription } =
-    useSubscriptions()
+  const {
+    subscriptions,
+    isLoading,
+    error,
+    pendingIds,
+    refreshSubscriptions,
+    togglePauseSubscription,
+    deleteSubscription,
+  } = useSubscriptions()
 
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>('All')
   const [searchQuery, setSearchQuery] = useState('')
   const [layoutMode, setLayoutMode] = useState<'grid' | 'compact'>('grid')
+
+  const [todayFormatted] = useState(() =>
+    new Date().toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+    }),
+  )
 
   const metrics = useMemo(() => {
     const activeItems = subscriptions.filter((item) => item.status === 'active')
@@ -71,18 +94,10 @@ export function Dashboard() {
         !query ||
         item.name.toLowerCase().includes(query) ||
         item.category.toLowerCase().includes(query) ||
-        (item.notes?.toLowerCase().includes(query) ?? false)
+        (item.description?.toLowerCase().includes(query) ?? false)
       return matchesCategory && matchesSearch
     })
   }, [subscriptions, activeCategory, searchQuery])
-
-  const [todayFormatted] = useState(() =>
-    new Date().toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'long',
-      year: 'numeric',
-    }),
-  )
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
@@ -150,6 +165,27 @@ export function Dashboard() {
           accentColor={metrics.urgentCount > 0 ? 'vermilion' : 'amber'}
         />
       </section>
+
+      {/* API Error Banner */}
+      {error && (
+        <div
+          role="alert"
+          className="mt-6 flex flex-col justify-between gap-3 rounded-sm border border-vermilion/40 bg-vermilion/8 px-4 py-3 text-xs text-vermilion sm:flex-row sm:items-center"
+        >
+          <div className="flex items-start gap-2">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void refreshSubscriptions()}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-sm border border-vermilion/40 bg-surface px-3 py-1.5 font-mono text-[10px] tracking-[0.08em] text-vermilion uppercase transition-colors hover:border-vermilion"
+          >
+            <RefreshCw className="h-3 w-3" strokeWidth={1.5} />
+            <span>Retry</span>
+          </button>
+        </div>
+      )}
 
       {/* Filter Bar */}
       <section className="mt-10 flex flex-col justify-between gap-4 border-b border-rule lg:flex-row lg:items-end">
@@ -252,14 +288,34 @@ export function Dashboard() {
 
       {/* Subscriptions Grid / Compact Ledger */}
       <section className="mt-6" aria-label="Subscription entries">
-        {filteredSubscriptions.length === 0 ? (
+        {isLoading && subscriptions.length === 0 ? (
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {[0, 1, 2].map((slot) => (
+              <div
+                key={slot}
+                className="h-56 animate-pulse rounded-sm border border-rule bg-surface p-5"
+              >
+                <div className="flex justify-between">
+                  <div className="h-4 w-24 bg-paper" />
+                  <div className="h-4 w-14 bg-paper" />
+                </div>
+                <div className="mt-6 h-5 w-40 bg-paper" />
+                <div className="mt-2 h-3 w-full bg-paper" />
+                <div className="mt-8 h-7 w-28 bg-paper" />
+              </div>
+            ))}
+          </div>
+        ) : filteredSubscriptions.length === 0 ? (
           <div className="rounded-sm border border-rule bg-surface px-6 py-16 text-center">
             <p className="font-serif text-2xl text-ink">
-              No matching ledger entries
+              {subscriptions.length === 0
+                ? 'Your ledger is empty'
+                : 'No matching ledger entries'}
             </p>
             <p className="mt-1.5 text-sm text-stone">
-              Adjust your category filter or search term, or record a new
-              subscription.
+              {subscriptions.length === 0
+                ? 'Record your first INR subscription to track monthly burn and renewals.'
+                : 'Adjust your category filter or search term, or record a new subscription.'}
             </p>
             <div className="mt-5 flex items-center justify-center gap-3">
               {(activeCategory !== 'All' || searchQuery) && (
@@ -288,8 +344,9 @@ export function Dashboard() {
               <SubscriptionCard
                 key={subscription.id}
                 subscription={subscription}
-                onTogglePause={togglePauseSubscription}
-                onDelete={deleteSubscription}
+                isBusy={pendingIds.includes(subscription.id)}
+                onTogglePause={(id) => void togglePauseSubscription(id)}
+                onDelete={(id) => void deleteSubscription(id)}
                 layout="grid"
               />
             ))}
@@ -307,8 +364,9 @@ export function Dashboard() {
                 <SubscriptionCard
                   key={subscription.id}
                   subscription={subscription}
-                  onTogglePause={togglePauseSubscription}
-                  onDelete={deleteSubscription}
+                  isBusy={pendingIds.includes(subscription.id)}
+                  onTogglePause={(id) => void togglePauseSubscription(id)}
+                  onDelete={(id) => void deleteSubscription(id)}
                   layout="compact"
                 />
               ))}

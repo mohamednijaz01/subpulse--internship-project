@@ -1,6 +1,9 @@
 import type { Subscription } from '../types/subscription'
 import { daysFromToday } from '../utils/format'
 
+/**
+ * Reference INR sample data (Module 02 now loads live per-user subscriptions from the backend API).
+ */
 export const mockSubscriptions: Subscription[] = [
   {
     id: 'sub-vercel-pro',
@@ -10,7 +13,7 @@ export const mockSubscriptions: Subscription[] = [
     category: 'Hosting & Cloud',
     nextRenewalDate: daysFromToday(3),
     status: 'active',
-    notes: 'Client staging previews & production edge hosting',
+    description: 'Client staging previews & production edge hosting',
   },
   {
     id: 'sub-chatgpt-plus',
@@ -20,7 +23,7 @@ export const mockSubscriptions: Subscription[] = [
     category: 'AI Tools',
     nextRenewalDate: daysFromToday(12),
     status: 'active',
-    notes: 'Research, spec drafting & code review',
+    description: 'Research, spec drafting & code review',
   },
   {
     id: 'sub-godaddy-domain',
@@ -30,7 +33,7 @@ export const mockSubscriptions: Subscription[] = [
     category: 'Hosting & Cloud',
     nextRenewalDate: daysFromToday(6),
     status: 'active',
-    notes: 'Primary studio portfolio domain renewal',
+    description: 'Primary studio portfolio domain renewal',
   },
   {
     id: 'sub-canva-pro',
@@ -40,7 +43,7 @@ export const mockSubscriptions: Subscription[] = [
     category: 'Design',
     nextRenewalDate: daysFromToday(21),
     status: 'paused',
-    notes: 'Paused until next social pitch deck cycle',
+    description: 'Paused until next social pitch deck cycle',
   },
   {
     id: 'sub-notion-plus',
@@ -50,7 +53,7 @@ export const mockSubscriptions: Subscription[] = [
     category: 'Productivity',
     nextRenewalDate: daysFromToday(18),
     status: 'active',
-    notes: 'Client portal, invoices & project roadmap',
+    description: 'Client portal, invoices & project roadmap',
   },
   {
     id: 'sub-github-copilot',
@@ -60,6 +63,6 @@ export const mockSubscriptions: Subscription[] = [
     category: 'AI Tools',
     nextRenewalDate: daysFromToday(44),
     status: 'active',
-    notes: 'Individual annual developer license',
+    description: 'Individual annual developer license',
   },
 ]

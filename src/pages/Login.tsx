@@ -1,23 +1,59 @@
-import { AlertCircle, ArrowRight, Eye, EyeOff, Info } from 'lucide-react'
+import { AlertCircle, ArrowRight, Eye, EyeOff } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
+import { ApiError } from '../lib/api'
 
-interface LoginErrors {
+type AuthMode = 'login' | 'register'
+
+interface AuthFormErrors {
+  name?: string
   email?: string
   password?: string
 }
 
+interface LocationState {
+  from?: { pathname?: string }
+}
+
 export function Login() {
+  const { isAuthenticated, isLoading: authLoading, login, register } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const redirectTo =
+    (location.state as LocationState | null)?.from?.pathname || '/'
+
+  const [mode, setMode] = useState<AuthMode>('login')
+  const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [errors, setErrors] = useState<LoginErrors>({})
-  const [submittedEmail, setSubmittedEmail] = useState<string | null>(null)
+  const [errors, setErrors] = useState<AuthFormErrors>({})
+  const [formError, setFormError] = useState<string | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const nextErrors: LoginErrors = {}
+  if (!authLoading && isAuthenticated) {
+    return <Navigate to={redirectTo} replace />
+  }
+
+  function switchMode(nextMode: AuthMode) {
+    setMode(nextMode)
+    setErrors({})
+    setFormError(null)
+  }
+
+  function validate(): AuthFormErrors {
+    const nextErrors: AuthFormErrors = {}
     const trimmedEmail = email.trim()
+
+    if (mode === 'register') {
+      const trimmedName = name.trim()
+      if (!trimmedName) {
+        nextErrors.name = 'Full name is required.'
+      } else if (trimmedName.length < 2) {
+        nextErrors.name = 'Name must be at least 2 characters.'
+      }
+    }
 
     if (!trimmedEmail) {
       nextErrors.email = 'Email address is required.'
@@ -27,22 +63,57 @@ export function Login() {
 
     if (!password) {
       nextErrors.password = 'Password is required.'
-    } else if (password.length < 8) {
+    } else if (mode === 'register' && password.length < 8) {
       nextErrors.password = 'Password must be at least 8 characters.'
     }
 
-    setErrors(nextErrors)
-    if (Object.keys(nextErrors).length > 0) {
-      setSubmittedEmail(null)
+    return nextErrors
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const validationErrors = validate()
+    setErrors(validationErrors)
+    setFormError(null)
+
+    if (Object.keys(validationErrors).length > 0) {
       return
     }
 
-    // Future API hook (Module 02): POST /api/auth/login
-    setSubmittedEmail(trimmedEmail)
+    setIsSubmitting(true)
+    try {
+      if (mode === 'register') {
+        await register(name.trim(), email.trim(), password)
+      } else {
+        await login(email.trim(), password)
+      }
+      navigate(redirectTo, { replace: true })
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.errors.length > 0) {
+          const fieldErrors: AuthFormErrors = {}
+          for (const item of err.errors) {
+            if (
+              item.field === 'name' ||
+              item.field === 'email' ||
+              item.field === 'password'
+            ) {
+              fieldErrors[item.field] = item.message
+            }
+          }
+          setErrors((prev) => ({ ...prev, ...fieldErrors }))
+        }
+        setFormError(err.message)
+      } else {
+        setFormError('Authentication failed. Please try again.')
+      }
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   const inputBase =
-    'w-full rounded-sm border bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-stone/60 transition-colors focus:outline-none'
+    'w-full rounded-sm border bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-stone/60 transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-60'
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
@@ -55,15 +126,18 @@ export function Login() {
                 className="h-1.5 w-1.5 rounded-full bg-emerald"
                 aria-hidden="true"
               />
-              Module 01 · Auth Shell
+              Module 02 · Live Auth API
             </span>
 
             <h1 className="mt-8 font-serif text-4xl leading-[1.1] tracking-[-0.015em] text-paper sm:text-[42px]">
-              Keep every renewal <span className="italic text-paper/70">accounted for.</span>
+              Keep every renewal{' '}
+              <span className="italic text-paper/70">accounted for.</span>
             </h1>
             <p className="mt-4 text-sm leading-relaxed text-paper/70">
               SubPulse tracks SaaS, hosting, AI, and design subscriptions in INR
-              so unexpected auto-debits never interrupt your cash flow.
+              behind protected JWT-authenticated endpoints. New accounts start
+              with 6 sample ledger entries so you can inspect renewal alerts
+              immediately.
             </p>
           </div>
 
@@ -71,15 +145,15 @@ export function Login() {
             <dl className="space-y-3 font-mono text-[11px]">
               <div className="flex items-center justify-between">
                 <dt className="tracking-[0.08em] text-paper/60 uppercase">
-                  Current Layer
+                  Security Layer
                 </dt>
-                <dd className="text-paper">Frontend UI Shell</dd>
+                <dd className="text-paper">bcrypt + JWT Bearer</dd>
               </div>
               <div className="flex items-center justify-between">
                 <dt className="tracking-[0.08em] text-paper/60 uppercase">
-                  Next Integration
+                  Validation
                 </dt>
-                <dd className="text-paper">Module 02 · REST Auth</dd>
+                <dd className="text-paper">Zod Request Schemas</dd>
               </div>
               <div className="flex items-center justify-between">
                 <dt className="tracking-[0.08em] text-paper/60 uppercase">
@@ -98,59 +172,127 @@ export function Login() {
               Member Access
             </p>
             <h2 className="mt-2 font-serif text-3xl text-ink">
-              Sign in to SubPulse
+              {mode === 'login'
+                ? 'Sign in to SubPulse'
+                : 'Create your ledger account'}
             </h2>
 
-            {/* Module 02 Integration Notice */}
-            <div className="mt-5 flex items-start gap-2.5 rounded-sm border border-rule bg-surface-subtle px-3.5 py-3 text-xs leading-relaxed text-stone">
-              <Info
-                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber"
-                strokeWidth={1.5}
-              />
-              <span>
-                UI shell only in Module 01. Backend session verification and
-                protected routes connect in <strong className="font-medium text-ink">Module 02</strong>.
-              </span>
+            {/* Underline Mode Switcher */}
+            <div
+              role="tablist"
+              aria-label="Authentication mode"
+              className="mt-6 flex gap-6 border-b border-rule"
+            >
+              {(
+                [
+                  { id: 'login', label: 'Sign In' },
+                  { id: 'register', label: 'Create Account' },
+                ] as const
+              ).map((tab) => {
+                const selected = mode === tab.id
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    disabled={isSubmitting}
+                    onClick={() => switchMode(tab.id)}
+                    className={[
+                      'relative pb-2.5 text-[13px] transition-colors',
+                      selected
+                        ? 'font-medium text-ink after:absolute after:right-0 after:bottom-0 after:left-0 after:h-[2px] after:bg-ink'
+                        : 'text-stone hover:text-ink',
+                    ].join(' ')}
+                  >
+                    {tab.label}
+                  </button>
+                )
+              })}
             </div>
 
-            {submittedEmail && (
+            {formError && (
               <div
-                role="status"
-                className="mt-5 rounded-sm border border-emerald/40 bg-emerald/6 px-4 py-3 text-xs leading-relaxed text-ink"
+                role="alert"
+                className="mt-5 flex items-start gap-2.5 rounded-sm border border-vermilion/40 bg-vermilion/8 px-4 py-3 text-xs leading-relaxed text-vermilion"
               >
-                <p className="font-medium text-emerald">
-                  Validation passed — ready for Module 02 API
-                </p>
-                <p className="mt-0.5 text-stone">
-                  Credentials for{' '}
-                  <span className="font-mono text-ink">{submittedEmail}</span>{' '}
-                  will be sent to <code className="font-mono">POST /api/auth/login</code>{' '}
-                  once the backend service is wired.
-                </p>
+                <AlertCircle
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  strokeWidth={1.5}
+                />
+                <span>{formError}</span>
               </div>
             )}
 
             <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-5">
+              {mode === 'register' && (
+                <div>
+                  <label
+                    htmlFor="auth-name"
+                    className="mb-1.5 block font-mono text-[11px] tracking-[0.12em] text-stone uppercase"
+                  >
+                    Full Name
+                  </label>
+                  <input
+                    id="auth-name"
+                    type="text"
+                    autoComplete="name"
+                    disabled={isSubmitting}
+                    value={name}
+                    onChange={(e) => {
+                      setName(e.target.value)
+                      if (errors.name) {
+                        setErrors((p) => ({ ...p, name: undefined }))
+                      }
+                      if (formError) setFormError(null)
+                    }}
+                    placeholder="Aarav Mehta"
+                    aria-invalid={Boolean(errors.name)}
+                    aria-describedby={errors.name ? 'auth-name-error' : undefined}
+                    className={`${inputBase} ${
+                      errors.name
+                        ? 'border-vermilion focus:border-vermilion'
+                        : 'border-rule focus:border-ink'
+                    }`}
+                  />
+                  {errors.name && (
+                    <p
+                      id="auth-name-error"
+                      className="mt-1.5 flex items-center gap-1.5 text-xs text-vermilion"
+                    >
+                      <AlertCircle
+                        className="h-3.5 w-3.5 shrink-0"
+                        strokeWidth={1.5}
+                      />
+                      <span>{errors.name}</span>
+                    </p>
+                  )}
+                </div>
+              )}
+
               <div>
                 <label
-                  htmlFor="login-email"
+                  htmlFor="auth-email"
                   className="mb-1.5 block font-mono text-[11px] tracking-[0.12em] text-stone uppercase"
                 >
                   Work Email
                 </label>
                 <input
-                  id="login-email"
+                  id="auth-email"
                   type="email"
                   autoComplete="email"
+                  disabled={isSubmitting}
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value)
-                    if (errors.email) setErrors((p) => ({ ...p, email: undefined }))
-                    if (submittedEmail) setSubmittedEmail(null)
+                    if (errors.email) {
+                      setErrors((p) => ({ ...p, email: undefined }))
+                    }
+                    if (formError) setFormError(null)
                   }}
                   placeholder="you@studio.in"
                   aria-invalid={Boolean(errors.email)}
-                  aria-describedby={errors.email ? 'login-email-error' : undefined}
+                  aria-describedby={errors.email ? 'auth-email-error' : undefined}
                   className={`${inputBase} ${
                     errors.email
                       ? 'border-vermilion focus:border-vermilion'
@@ -159,10 +301,13 @@ export function Login() {
                 />
                 {errors.email && (
                   <p
-                    id="login-email-error"
+                    id="auth-email-error"
                     className="mt-1.5 flex items-center gap-1.5 text-xs text-vermilion"
                   >
-                    <AlertCircle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+                    <AlertCircle
+                      className="h-3.5 w-3.5 shrink-0"
+                      strokeWidth={1.5}
+                    />
                     <span>{errors.email}</span>
                   </p>
                 )}
@@ -170,28 +315,35 @@ export function Login() {
 
               <div>
                 <label
-                  htmlFor="login-password"
+                  htmlFor="auth-password"
                   className="mb-1.5 block font-mono text-[11px] tracking-[0.12em] text-stone uppercase"
                 >
                   Password
                 </label>
                 <div className="relative">
                   <input
-                    id="login-password"
+                    id="auth-password"
                     type={showPassword ? 'text' : 'password'}
-                    autoComplete="current-password"
+                    autoComplete={
+                      mode === 'register' ? 'new-password' : 'current-password'
+                    }
+                    disabled={isSubmitting}
                     value={password}
                     onChange={(e) => {
                       setPassword(e.target.value)
                       if (errors.password) {
                         setErrors((p) => ({ ...p, password: undefined }))
                       }
-                      if (submittedEmail) setSubmittedEmail(null)
+                      if (formError) setFormError(null)
                     }}
-                    placeholder="Minimum 8 characters"
+                    placeholder={
+                      mode === 'register'
+                        ? 'Minimum 8 characters'
+                        : 'Enter your password'
+                    }
                     aria-invalid={Boolean(errors.password)}
                     aria-describedby={
-                      errors.password ? 'login-password-error' : undefined
+                      errors.password ? 'auth-password-error' : undefined
                     }
                     className={`${inputBase} pr-10 ${
                       errors.password
@@ -214,10 +366,13 @@ export function Login() {
                 </div>
                 {errors.password && (
                   <p
-                    id="login-password-error"
+                    id="auth-password-error"
                     className="mt-1.5 flex items-center gap-1.5 text-xs text-vermilion"
                   >
-                    <AlertCircle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+                    <AlertCircle
+                      className="h-3.5 w-3.5 shrink-0"
+                      strokeWidth={1.5}
+                    />
                     <span>{errors.password}</span>
                   </p>
                 )}
@@ -225,21 +380,40 @@ export function Login() {
 
               <button
                 type="submit"
-                className="flex w-full items-center justify-center gap-2 rounded-sm bg-ink px-4 py-2.5 text-sm font-medium text-paper transition-colors hover:bg-emerald"
+                disabled={isSubmitting}
+                className="flex w-full items-center justify-center gap-2 rounded-sm bg-ink px-4 py-2.5 text-sm font-medium text-paper transition-colors hover:bg-emerald disabled:cursor-not-allowed disabled:opacity-60"
               >
-                <span>Continue</span>
-                <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
+                <span>
+                  {isSubmitting
+                    ? mode === 'register'
+                      ? 'Creating account…'
+                      : 'Signing in…'
+                    : mode === 'register'
+                      ? 'Create Account'
+                      : 'Sign In'}
+                </span>
+                {!isSubmitting && (
+                  <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
+                )}
               </button>
             </form>
 
             <div className="mt-7 flex items-center justify-between border-t border-rule pt-5 text-xs text-stone">
-              <span>Exploring Module 01?</span>
-              <Link
-                to="/"
+              <span>
+                {mode === 'login'
+                  ? 'New to SubPulse?'
+                  : 'Already have an account?'}
+              </span>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() =>
+                  switchMode(mode === 'login' ? 'register' : 'login')
+                }
                 className="font-mono text-[11px] tracking-[0.08em] text-ink underline underline-offset-4 uppercase hover:text-emerald"
               >
-                Return to Ledger
-              </Link>
+                {mode === 'login' ? 'Create Account' : 'Sign In'}
+              </button>
             </div>
           </div>
         </section>

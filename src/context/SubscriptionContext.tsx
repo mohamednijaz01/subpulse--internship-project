@@ -2,81 +2,212 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from 'react'
-import { mockSubscriptions } from '../data/mockSubscriptions'
+import { ApiError, apiRequest } from '../lib/api'
 import type {
   NewSubscriptionInput,
   Subscription,
 } from '../types/subscription'
+import { useAuth } from './AuthContext'
 
 interface SubscriptionContextValue {
   subscriptions: Subscription[]
-  addSubscription: (input: NewSubscriptionInput) => Subscription
-  togglePauseSubscription: (id: string) => void
-  deleteSubscription: (id: string) => void
+  isLoading: boolean
+  error: string | null
+  pendingIds: string[]
+  clearError: () => void
+  refreshSubscriptions: () => Promise<void>
+  addSubscription: (input: NewSubscriptionInput) => Promise<Subscription>
+  togglePauseSubscription: (id: string) => Promise<void>
+  deleteSubscription: (id: string) => Promise<void>
 }
 
 const SubscriptionContext = createContext<SubscriptionContextValue | undefined>(
   undefined,
 )
 
-function generateId(name: string): string {
-  const slug = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 24)
-  const suffix = Math.random().toString(36).slice(2, 7)
-  return `sub-${slug || 'entry'}-${suffix}`
+function getErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) return err.message
+  if (err instanceof Error && err.message) return err.message
+  return fallback
 }
 
 export function SubscriptionProvider({ children }: { children: ReactNode }) {
-  // Module 01 holds ledger entries in memory; Modules 02/03 will hydrate via REST API.
-  const [subscriptions, setSubscriptions] =
-    useState<Subscription[]>(mockSubscriptions)
+  const { isAuthenticated, token, isLoading: authLoading } = useAuth()
+  const [subscriptions, setSubscriptions] = useState<Subscription[]>([])
+  const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [pendingIds, setPendingIds] = useState<string[]>([])
+
+  const clearError = useCallback(() => setError(null), [])
+
+  const setPending = useCallback((id: string, active: boolean) => {
+    setPendingIds((prev) => {
+      if (active) {
+        return prev.includes(id) ? prev : [...prev, id]
+      }
+      return prev.filter((item) => item !== id)
+    })
+  }, [])
+
+  const refreshSubscriptions = useCallback(async () => {
+    if (!token) {
+      setSubscriptions([])
+      setError(null)
+      return
+    }
+
+    setIsLoading(true)
+    setError(null)
+    try {
+      const data = await apiRequest<{ subscriptions: Subscription[] }>(
+        '/api/subscriptions',
+        { token },
+      )
+      setSubscriptions(data.subscriptions)
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to load subscriptions.'))
+    } finally {
+      setIsLoading(false)
+    }
+  }, [token])
+
+  useEffect(() => {
+    if (authLoading || !isAuthenticated || !token) {
+      return
+    }
+
+    let cancelled = false
+
+    async function loadSubscriptions() {
+      try {
+        const data = await apiRequest<{ subscriptions: Subscription[] }>(
+          '/api/subscriptions',
+          { token },
+        )
+        if (!cancelled) {
+          setSubscriptions(data.subscriptions)
+          setError(null)
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(getErrorMessage(err, 'Failed to load subscriptions.'))
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false)
+        }
+      }
+    }
+
+    void loadSubscriptions()
+    return () => {
+      cancelled = true
+    }
+  }, [authLoading, isAuthenticated, token])
 
   const addSubscription = useCallback(
-    (input: NewSubscriptionInput): Subscription => {
-      const nextEntry: Subscription = {
-        ...input,
-        id: generateId(input.name),
-        name: input.name.trim(),
-        notes: input.notes?.trim() || undefined,
-      }
-      // Future API hook: POST /api/subscriptions
-      setSubscriptions((prev) => [nextEntry, ...prev])
-      return nextEntry
+    async (input: NewSubscriptionInput): Promise<Subscription> => {
+      setError(null)
+      const data = await apiRequest<{ subscription: Subscription }>(
+        '/api/subscriptions',
+        {
+          method: 'POST',
+          body: {
+            ...input,
+            name: input.name.trim(),
+            description: input.description?.trim() || undefined,
+          },
+          token,
+        },
+      )
+      setSubscriptions((prev) => [data.subscription, ...prev])
+      return data.subscription
     },
-    [],
+    [token],
   )
 
-  const togglePauseSubscription = useCallback((id: string) => {
-    // Future API hook: PATCH /api/subscriptions/:id
-    setSubscriptions((prev) =>
-      prev.map((item) => {
-        if (item.id !== id) return item
-        const nextStatus = item.status === 'active' ? 'paused' : 'active'
-        return { ...item, status: nextStatus }
-      }),
-    )
-  }, [])
+  const togglePauseSubscription = useCallback(
+    async (id: string) => {
+      const target = subscriptions.find((item) => item.id === id)
+      if (!target) return
 
-  const deleteSubscription = useCallback((id: string) => {
-    // Future API hook: DELETE /api/subscriptions/:id
-    setSubscriptions((prev) => prev.filter((item) => item.id !== id))
-  }, [])
+      const nextStatus = target.status === 'active' ? 'paused' : 'active'
+      setPending(id, true)
+      setError(null)
+
+      try {
+        const data = await apiRequest<{ subscription: Subscription }>(
+          `/api/subscriptions/${encodeURIComponent(id)}`,
+          {
+            method: 'PATCH',
+            body: { status: nextStatus },
+            token,
+          },
+        )
+        setSubscriptions((prev) =>
+          prev.map((item) => (item.id === id ? data.subscription : item)),
+        )
+      } catch (err) {
+        setError(getErrorMessage(err, 'Failed to update subscription status.'))
+      } finally {
+        setPending(id, false)
+      }
+    },
+    [subscriptions, setPending, token],
+  )
+
+  const deleteSubscription = useCallback(
+    async (id: string) => {
+      setPending(id, true)
+      setError(null)
+
+      try {
+        await apiRequest<{ id: string; deleted: boolean }>(
+          `/api/subscriptions/${encodeURIComponent(id)}`,
+          {
+            method: 'DELETE',
+            token,
+          },
+        )
+        setSubscriptions((prev) => prev.filter((item) => item.id !== id))
+      } catch (err) {
+        setError(getErrorMessage(err, 'Failed to delete subscription.'))
+      } finally {
+        setPending(id, false)
+      }
+    },
+    [setPending, token],
+  )
 
   const value = useMemo<SubscriptionContextValue>(
     () => ({
-      subscriptions,
+      subscriptions: isAuthenticated ? subscriptions : [],
+      isLoading: isAuthenticated ? isLoading : false,
+      error: isAuthenticated ? error : null,
+      pendingIds: isAuthenticated ? pendingIds : [],
+      clearError,
+      refreshSubscriptions,
       addSubscription,
       togglePauseSubscription,
       deleteSubscription,
     }),
-    [subscriptions, addSubscription, togglePauseSubscription, deleteSubscription],
+    [
+      isAuthenticated,
+      subscriptions,
+      isLoading,
+      error,
+      pendingIds,
+      clearError,
+      refreshSubscriptions,
+      addSubscription,
+      togglePauseSubscription,
+      deleteSubscription,
+    ],
   )
 
   return (

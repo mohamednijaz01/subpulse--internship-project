@@ -1,12 +1,7 @@
-import { Menu, X } from 'lucide-react'
+import { LogOut, Menu, X } from 'lucide-react'
 import { useState } from 'react'
-import { Link, NavLink } from 'react-router-dom'
-
-const NAV_ITEMS = [
-  { to: '/', label: 'Ledger', end: true },
-  { to: '/add', label: 'Add Entry', end: false },
-  { to: '/login', label: 'Sign In', end: false },
-] as const
+import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
 
 function PulseMark() {
   return (
@@ -30,15 +25,40 @@ function PulseMark() {
   )
 }
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'U'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+}
+
 export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const { user, isAuthenticated, logout } = useAuth()
+  const navigate = useNavigate()
+
+  const firstName = user?.name.trim().split(/\s+/)[0] || ''
+  const initials = user ? getInitials(user.name) : ''
+
+  const navItems = isAuthenticated
+    ? ([
+        { to: '/', label: 'Ledger', end: true },
+        { to: '/add', label: 'Add Entry', end: false },
+      ] as const)
+    : ([{ to: '/login', label: 'Sign In', end: false }] as const)
+
+  function handleLogout() {
+    setMobileOpen(false)
+    logout()
+    navigate('/login', { replace: true })
+  }
 
   return (
     <header className="sticky top-0 z-40 border-b border-rule bg-paper">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
         {/* Wordmark */}
         <Link
-          to="/"
+          to={isAuthenticated ? '/' : '/login'}
           onClick={() => setMobileOpen(false)}
           className="flex items-center gap-2.5 text-ink transition-opacity hover:opacity-80"
         >
@@ -54,9 +74,9 @@ export function Navbar() {
         {/* Desktop Nav */}
         <nav
           aria-label="Primary navigation"
-          className="hidden h-full items-center gap-7 md:flex"
+          className="hidden h-full items-center gap-6 md:flex"
         >
-          {NAV_ITEMS.map((item) => (
+          {navItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -73,8 +93,31 @@ export function Navbar() {
               {item.label}
             </NavLink>
           ))}
-          <span className="ml-2 border border-rule bg-surface-subtle px-2 py-0.5 font-mono text-[10px] tracking-[0.12em] text-stone tabular-nums">
-            MOD—01
+
+          {isAuthenticated && user && (
+            <div className="ml-2 flex items-center gap-3 border-l border-rule pl-5">
+              <div className="flex items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-rule bg-surface font-mono text-[10px] font-medium tracking-[0.06em] text-ink"
+                >
+                  {initials}
+                </span>
+                <span className="text-xs font-medium text-ink">{firstName}</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex items-center gap-1.5 rounded-sm border border-rule bg-surface px-2.5 py-1.5 font-mono text-[10px] tracking-[0.1em] text-stone uppercase transition-colors hover:border-vermilion hover:text-vermilion"
+              >
+                <LogOut className="h-3 w-3" strokeWidth={1.5} />
+                <span>Sign Out</span>
+              </button>
+            </div>
+          )}
+
+          <span className="border border-rule bg-surface-subtle px-2 py-0.5 font-mono text-[10px] tracking-[0.12em] text-stone tabular-nums">
+            MOD—02
           </span>
         </nav>
 
@@ -103,7 +146,7 @@ export function Navbar() {
           className="border-t border-rule bg-surface md:hidden"
         >
           <div className="mx-auto max-w-6xl divide-y divide-rule px-4">
-            {NAV_ITEMS.map((item, idx) => (
+            {navItems.map((item, idx) => (
               <NavLink
                 key={item.to}
                 to={item.to}
@@ -136,9 +179,32 @@ export function Navbar() {
                 )}
               </NavLink>
             ))}
+
+            {isAuthenticated && user && (
+              <div className="flex items-center justify-between py-3.5">
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-rule bg-surface-subtle font-mono text-[10px] font-medium text-ink">
+                    {initials}
+                  </span>
+                  <div className="text-xs">
+                    <p className="font-medium text-ink">{user.name}</p>
+                    <p className="font-mono text-[10px] text-stone">{user.email}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex items-center gap-1.5 rounded-sm border border-rule px-2.5 py-1.5 font-mono text-[10px] tracking-[0.08em] text-vermilion uppercase"
+                >
+                  <LogOut className="h-3 w-3" strokeWidth={1.5} />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            )}
+
             <div className="flex items-center justify-between py-3 font-mono text-[10px] tracking-[0.12em] text-stone uppercase">
               <span>Currency</span>
-              <span className="text-ink tabular-nums">INR (₹) · MOD—01</span>
+              <span className="text-ink tabular-nums">INR (₹) · MOD—02</span>
             </div>
           </div>
         </nav>
