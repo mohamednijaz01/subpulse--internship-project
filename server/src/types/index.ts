@@ -63,6 +63,10 @@ export interface AuthenticatedUser {
   name: string
 }
 
-export interface AuthenticatedRequest extends Request {
+export interface AuthenticatedRequest<
+  P = Request['params'],
+  ResBody = unknown,
+  ReqBody = unknown,
+> extends Request<P, ResBody, ReqBody> {
   user?: AuthenticatedUser
 }

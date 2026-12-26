@@ -40,7 +40,7 @@ export function App() {
               <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-2 px-4 py-6 font-mono text-[10px] tracking-[0.12em] text-stone uppercase sm:flex-row sm:items-center sm:px-6 lg:px-8">
                 <span>SubPulse · Subscription &amp; Renewal Ledger</span>
                 <span className="tabular-nums">
-                  Module 02 · INR (₹) · REST API &amp; Auth
+                  Module 03 · INR (₹) · PostgreSQL &amp; JWT Auth
                 </span>
               </div>
             </footer>

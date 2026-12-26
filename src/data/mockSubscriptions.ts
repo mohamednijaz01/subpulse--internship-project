@@ -2,7 +2,7 @@ import type { Subscription } from '../types/subscription'
 import { daysFromToday } from '../utils/format'
 
 /**
- * Reference INR sample data (Module 02 now loads live per-user subscriptions from the backend API).
+ * Unused reference INR sample fixture (Module 03 persists all entries in PostgreSQL).
  */
 export const mockSubscriptions: Subscription[] = [
   {

@@ -17,6 +17,21 @@ export class AppError extends Error {
   }
 }
 
+interface PgErrorLike {
+  code?: string
+  detail?: string
+}
+
+const DB_UNAVAILABLE_CODES = new Set([
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'ETIMEDOUT',
+  '08001',
+  '08006',
+  '57P01',
+  '57P03',
+])
+
 export function notFoundHandler(req: Request, res: Response): void {
   res.status(404).json({
     success: false,
@@ -49,6 +64,39 @@ export function errorHandler(
       message: 'Malformed JSON request body.',
     })
     return
+  }
+
+  if (typeof err === 'object' && err !== null) {
+    const pgErr = err as PgErrorLike
+    if (pgErr.code === '23505') {
+      res.status(409).json({
+        success: false,
+        message: 'A record with this unique value already exists.',
+      })
+      return
+    }
+    if (pgErr.code === '23514') {
+      res.status(400).json({
+        success: false,
+        message: 'Request violates a database validation constraint.',
+      })
+      return
+    }
+    if (pgErr.code === '22P02') {
+      res.status(400).json({
+        success: false,
+        message: 'Invalid identifier or value format.',
+      })
+      return
+    }
+    if (pgErr.code && DB_UNAVAILABLE_CODES.has(pgErr.code)) {
+      console.error('[db unavailable]', pgErr.code, err)
+      res.status(503).json({
+        success: false,
+        message: 'Database is temporarily unavailable. Please try again shortly.',
+      })
+      return
+    }
   }
 
   console.error('[server error]', err)

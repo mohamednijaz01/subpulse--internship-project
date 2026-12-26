@@ -126,7 +126,7 @@ export function Login() {
                 className="h-1.5 w-1.5 rounded-full bg-emerald"
                 aria-hidden="true"
               />
-              Module 02 · Live Auth API
+              Module 03 · Postgres + Auth API
             </span>
 
             <h1 className="mt-8 font-serif text-4xl leading-[1.1] tracking-[-0.015em] text-paper sm:text-[42px]">

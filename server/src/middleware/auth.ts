@@ -1,7 +1,7 @@
 import type { NextFunction, Response } from 'express'
 import jwt from 'jsonwebtoken'
 import { env } from '../config/env.js'
-import { findUserById } from '../store/memoryStore.js'
+import { findUserById } from '../db/repository.js'
 import type { AuthenticatedRequest } from '../types/index.js'
 
 interface TokenPayload {
@@ -10,11 +10,11 @@ interface TokenPayload {
   name: string
 }
 
-export function requireAuth(
+export async function requireAuth(
   req: AuthenticatedRequest,
   res: Response,
   next: NextFunction,
-): void {
+): Promise<void> {
   const header = req.headers.authorization
 
   if (!header || !header.startsWith('Bearer ')) {
@@ -34,17 +34,32 @@ export function requireAuth(
     return
   }
 
+  let decoded: TokenPayload
   try {
-    const decoded = jwt.verify(token, env.jwtSecret) as TokenPayload
-    if (!decoded || typeof decoded.sub !== 'string') {
-      res.status(401).json({
-        success: false,
-        message: 'Invalid authentication token.',
-      })
-      return
-    }
+    decoded = jwt.verify(token, env.jwtSecret) as TokenPayload
+  } catch (err) {
+    const message =
+      err instanceof jwt.TokenExpiredError
+        ? 'Authentication token has expired. Please sign in again.'
+        : 'Invalid or malformed authentication token.'
 
-    const user = findUserById(decoded.sub)
+    res.status(401).json({
+      success: false,
+      message,
+    })
+    return
+  }
+
+  if (!decoded || typeof decoded.sub !== 'string') {
+    res.status(401).json({
+      success: false,
+      message: 'Invalid authentication token.',
+    })
+    return
+  }
+
+  try {
+    const user = await findUserById(decoded.sub)
     if (!user) {
       res.status(401).json({
         success: false,
@@ -60,14 +75,6 @@ export function requireAuth(
     }
     next()
   } catch (err) {
-    const message =
-      err instanceof jwt.TokenExpiredError
-        ? 'Authentication token has expired. Please sign in again.'
-        : 'Invalid or malformed authentication token.'
-
-    res.status(401).json({
-      success: false,
-      message,
-    })
+    next(err)
   }
 }

@@ -117,7 +117,7 @@ export function Navbar() {
           )}
 
           <span className="border border-rule bg-surface-subtle px-2 py-0.5 font-mono text-[10px] tracking-[0.12em] text-stone tabular-nums">
-            MOD—02
+            MOD—03
           </span>
         </nav>
 
@@ -204,7 +204,7 @@ export function Navbar() {
 
             <div className="flex items-center justify-between py-3 font-mono text-[10px] tracking-[0.12em] text-stone uppercase">
               <span>Currency</span>
-              <span className="text-ink tabular-nums">INR (₹) · MOD—02</span>
+              <span className="text-ink tabular-nums">INR (₹) · MOD—03</span>
             </div>
           </div>
         </nav>
