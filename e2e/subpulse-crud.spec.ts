@@ -55,7 +55,10 @@ test('SubPulse full CRUD lifecycle persists across reloads', async ({ page }) =>
   await page.getByRole('link', { name: 'View Ledger →' }).click()
   await expect(page).toHaveURL(/\/$/)
 
-  const createdCard = page.locator('article').filter({ hasText: entryName })
+  // Intentional temporary failure for Module 04 CI report demonstration
+  const createdCard = page
+    .locator('article')
+    .filter({ hasText: 'Non-Existent Subscription Name (CI Failure Demo)' })
   await expect(createdCard).toBeVisible()
   await expect(createdCard).toContainText('Active')
 
