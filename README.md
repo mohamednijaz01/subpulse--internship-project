@@ -176,8 +176,37 @@ cd server && npm run build && npm start
 3. **Persistence across restarts:** Restart the backend server, refresh `https://subpulse-ten.vercel.app`, and confirm the session (`GET /api/auth/me`) and all created/paused/deleted entries remain persisted.
 4. **Ownership isolation:** Register a second user and confirm User B receives `404` when requesting, updating, or deleting User A's subscription UUID.
 
+## Module 04: End-to-End Testing & CI
+
+Automated end-to-end release checks run with **Playwright (Chromium)** against a real **PostgreSQL 17** database via GitHub Actions ([`.github/workflows/e2e.yml`](./.github/workflows/e2e.yml)).
+
+- **Release Report:** [CI_REPORT.md](./CI_REPORT.md)
+- **Test Seed Script:** `server/db/seed-test.ts` (idempotent; refuses to run when `NODE_ENV=production` unless `ALLOW_TEST_SEED=true`)
+- **E2E Spec:** `e2e/subpulse-crud.spec.ts` — verifies login (`e2e@subpulse.test`), seeded ledger entries, create + reload persistence, pause/resume + reload persistence, and delete + reload persistence.
+
+### Run E2E Checks Locally
+
+```bash
+# 1. Apply schema & seed test account against a local test PostgreSQL database
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/db/schema.sql
+DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5432/subpulse_test" DB_SSL=false npm --prefix server run db:seed:test
+
+# 2. Install Playwright Chromium (first time only)
+npx playwright install chromium
+
+# 3. Start backend (port 4000) and frontend preview (port 4173) in separate terminals
+#    Terminal A:
+DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5432/subpulse_test" DB_SSL=false JWT_SECRET=local-test-secret CORS_ORIGIN=http://127.0.0.1:4173 npm --prefix server run start
+#    Terminal B:
+VITE_API_URL=http://127.0.0.1:4000 npm run build && npx vite preview --host 127.0.0.1 --port 4173 --strictPort
+
+# 4. Run Playwright suite
+npm run test:e2e
+```
+
 ## Roadmap
 
 - **Module 01:** Frontend UI, design system, client-side routing & validation *(done)*
 - **Module 02:** Express REST API, Zod validation, JWT auth & protected routes *(done)*
 - **Module 03:** PostgreSQL schema, parameterized SQL repository & full-stack persistence *(done)*
+- **Module 04:** Seeded test DB script, Playwright E2E suite & GitHub Actions CI *(done)*

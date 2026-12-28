@@ -1,0 +1,132 @@
+name: E2E Release Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    name: Playwright E2E (Chromium + PostgreSQL 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: subpulse_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d subpulse_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/subpulse_test
+      DB_SSL: 'false'
+      NODE_ENV: test
+      PORT: '4000'
+      JWT_SECRET: ci-test-secret
+      JWT_EXPIRES_IN: 1d
+      CORS_ORIGIN: http://127.0.0.1:4173
+      VITE_API_URL: http://127.0.0.1:4000
+      E2E_BASE_URL: http://127.0.0.1:4173
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Install server dependencies
+        run: npm --prefix server ci
+
+      - name: Ensure PostgreSQL client is available
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y postgresql-client
+          fi
+
+      - name: Apply database schema & seed test data
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/db/schema.sql
+          npm --prefix server run db:seed:test
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build backend & frontend
+        run: |
+          npm --prefix server run build
+          npm run build
+
+      - name: Start backend & frontend servers and run E2E suite
+        run: |
+          node server/dist/index.js > /tmp/subpulse-api.log 2>&1 &
+          API_PID=$!
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/subpulse-web.log 2>&1 &
+          WEB_PID=$!
+
+          cleanup() {
+            kill "$API_PID" "$WEB_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          echo "Waiting for backend health endpoint..."
+          for i in $(seq 1 30); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4000/api/health || true)
+            if [ "$STATUS" = "200" ]; then
+              echo "Backend healthy (HTTP 200)"
+              break
+            fi
+            if [ "$i" = "30" ]; then
+              echo "Backend failed to become healthy (last status: $STATUS)"
+              cat /tmp/subpulse-api.log
+              exit 1
+            fi
+            sleep 1
+          done
+
+          echo "Waiting for frontend preview server..."
+          for i in $(seq 1 20); do
+            if curl -sf http://127.0.0.1:4173 >/dev/null; then
+              echo "Frontend ready"
+              break
+            fi
+            if [ "$i" = "20" ]; then
+              echo "Frontend failed to start"
+              cat /tmp/subpulse-web.log
+              exit 1
+            fi
+            sleep 1
+          done
+
+          npm run test:e2e
+
+      - name: Upload Playwright report & failure artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-artifacts
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: warn
+          retention-days: 14
